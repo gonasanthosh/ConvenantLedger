@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Covenant Ledger – ESG Loan Compliance</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<h1>Covenant Ledger</h1>
+<p>ESG Compliance & Audit Platform for Loan Markets</p>
+
+<!-- ALERT MESSAGE -->
+{% if msg %}
+<div class="alert
+  {% if status_msg == 'RED' %}alert-red
+  {% elif status_msg == 'AMBER' %}alert-amber
+  {% else %}alert-green{% endif %}">
+  
+  {% if msg == "loan_created" %}
+    ✅ Loan created successfully
+  {% elif msg == "clause_added" %}
+    📄 ESG covenant added to loan
+  {% elif msg == "bulk_imported" %}
+    📥 ESG document processed — clauses extracted successfully
+  {% elif msg == "bulk_esg_submitted" %}
+    📊 ESG performance data processed — compliance evaluated
+  {% elif msg == "submitted" %}
+    {% if status_msg == "GREEN" %}
+      ✅ ESG data submitted – compliant
+    {% elif status_msg == "AMBER" %}
+      ⚠ ESG data submitted – warning threshold
+    {% else %}
+      🚨 ESG data submitted – covenant breached
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- KPI SUMMARY -->
+<div class="card-row">
+  <div class="card">
+    <h3>Total Loans</h3>
+    <div class="value" id="totalLoans">{{ loans | length }}</div>
+  </div>
+
+  <div class="card">
+    <h3>Compliant KPIs</h3>
+    <div class="value GREEN" id="greenCount">{{ green }}</div>
+  </div>
+
+  <div class="card">
+    <h3>At Risk</h3>
+    <div class="value RED" id="redCount">{{ red }}</div>
+  </div>
+</div>
+
+<button onclick="toggleAnalytics()" class="analytics-btn">
+  📊 View Analytics
+</button>
+<a href="/export-pdf" class="analytics-btn" style="margin-left:10px;">
+  📄 Export ESG Report (PDF)
+</a>
+
+
+<!-- ANALYTICS (HIDDEN) -->
+<div id="analyticsSection" style="display:none; margin-top:20px;">
+  <div class="analytics-grid">
+
+    <!-- LEFT: ESG TREND -->
+    <div class="card">
+      <h3>ESG Compliance Trend</h3>
+      <canvas id="esgTrendChart" height="150"></canvas>
+    </div>
+
+    <!-- RIGHT: RISK DISTRIBUTION -->
+    <div class="card">
+      <h3>Risk Distribution</h3>
+      <canvas id="riskDonutChart" height="150"></canvas>
+    </div>
+
+  </div>
+</div>
+
+<!-- CREATE LOAN -->
+<h2>Create Loan</h2>
+<form method="post" action="/loan">
+  <input name="borrower" placeholder="Borrower Name">
+  <input name="lender" placeholder="Lender Name">
+  <button>Create Loan</button>
+</form>
+
+<!-- UPLOAD ESG DOCUMENT -->
+<h2>Upload ESG / Loan ESG Document</h2>
+<form method="post" action="/upload-esg" enctype="multipart/form-data">
+  <input name="loan_id" placeholder="Loan ID">
+  <input type="file" name="file" accept=".txt,.pdf">
+  <button>Upload & Extract Clauses</button>
+</form>
+
+<!-- UPLOAD ESG PERFORMANCE DATA -->
+<h2>Upload ESG Performance Data (PDF)</h2>
+
+<form method="post" action="/upload-esg-data" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".pdf" required>
+  <input type="number" name="loan_id" placeholder="Loan ID" required>
+  <button>Upload & Evaluate ESG Data</button>
+</form>
+
+
+<!-- ADD ESG CLAUSE -->
+<h2>Add ESG Obligation</h2>
+<form method="post" action="/clause">
+  <input name="loan_id" placeholder="Loan ID">
+  <input name="kpi" placeholder="KPI (Carbon)">
+  <input name="target" placeholder="Target Value">
+  <input name="deadline" placeholder="Deadline">
+  <button>Add Clause</button>
+</form>
+
+<!-- SUBMIT ESG -->
+<h2>Submit ESG Data</h2>
+<form method="post" action="/submit">
+  <input name="loan_id" placeholder="Loan ID">
+  <input name="kpi" placeholder="KPI">
+  <input name="value" placeholder="Reported Value">
+  <button>Submit Data</button>
+</form>
+
+<!-- DASHBOARD TABLE -->
+<h2>ESG Compliance Dashboard</h2>
+<table>
+<tr>
+  <th>Loan ID</th>
+  <th>KPI</th>
+  <th>Reported Value</th>
+  <th>Status</th>
+  <th>Audit Proof</th>
+</tr>
+
+{% for s in subs %}
+<tr>
+  <td>{{ s.loan_id }}</td>
+  <td>{{ s.kpi }}</td>
+  <td>{{ s.value }}</td>
+  <td>
+    {% if s.status == "GREEN" %}
+      <span class="status-badge badge-green">Compliant</span>
+    {% elif s.status == "AMBER" %}
+      <span class="status-badge badge-amber">Warning</span>
+    {% else %}
+      <span class="status-badge badge-red">Breach</span>
+    {% endif %}
+  </td>
+  <td>{{ s.hash[:10] }}…</td>
+</tr>
+{% endfor %}
+</table>
+
+<!-- SCRIPTS -->
+<script>
+function animateValue(id, start, end, duration) {
+  let obj = document.getElementById(id);
+  let range = end - start;
+  let startTime = null;
+
+  function step(timestamp) {
+    if (!startTime) startTime = timestamp;
+    let progress = Math.min((timestamp - startTime) / duration, 1);
+    obj.innerText = Math.floor(progress * range + start);
+    if (progress < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+animateValue("totalLoans", 0, {{ loans|length }}, 700);
+animateValue("greenCount", 0, {{ green }}, 700);
+animateValue("redCount", 0, {{ red }}, 700);
+
+
+function toggleAnalytics() {
+  const section = document.getElementById("analyticsSection");
+  section.style.display =
+    section.style.display === "none" ? "block" : "none";
+}
+
+/* ESG TREND CHART */
+const trendCtx = document.getElementById("esgTrendChart");
+if (trendCtx) {
+  new Chart(trendCtx, {
+    type: "line",
+    data: {
+      labels: {{ trend_labels | tojson }},
+      datasets: [{
+        data: {{ trend_values | tojson }},
+        borderColor: "#2ecc71",
+        backgroundColor: "rgba(46, 204, 113, 0.15)",
+        tension: 0.4,
+        fill: true
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 0, max: 100 }
+      }
+    }
+  });
+}
+
+/* RISK DISTRIBUTION DONUT */
+const donutCtx = document.getElementById("riskDonutChart");
+if (donutCtx) {
+  new Chart(donutCtx, {
+    type: "doughnut",
+    data: {
+      labels: ["Compliant", "Warning", "Breach"],
+      datasets: [{
+        data: [{{ green }}, {{ amber }}, {{ red }}],
+        backgroundColor: ["#27ae60", "#f39c12", "#c0392b"],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { boxWidth: 12 }
+        }
+      },
+      cutout: "65%"
+    }
+  });
+}
+
+</script>
+
+</body>
+</html>
